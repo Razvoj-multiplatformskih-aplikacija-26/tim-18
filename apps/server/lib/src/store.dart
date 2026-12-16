@@ -11,7 +11,8 @@ typedef _Row = Map<String, Object?>;
 
 const _incidentColumns =
     'id, reporter_id, rider_id, kind, description, turn, reported_at, '
-    'stage, status_by, status_at, penalty_kind, penalty_points, dismissal_reason';
+    'stage, status_by, status_at, penalty_kind, penalty_points, dismissal_reason, '
+    'position_lat, position_lon, position_accuracy';
 
 /// Everything that touches the database. Rows become domain objects through
 /// the mapping package, so a row the domain would reject never gets through.
@@ -85,8 +86,9 @@ final class Store {
   Future<bool> insertIncident(Session tx, Incident incident) async {
     final result = await tx.execute(
       Sql.named(
-        'INSERT INTO incidents (id, reporter_id, rider_id, kind, description, turn, reported_at) '
-        'VALUES (@id, @reporter, @rider, @kind, @description, @turn, @reportedAt) '
+        'INSERT INTO incidents (id, reporter_id, rider_id, kind, description, turn, reported_at, '
+        'position_lat, position_lon, position_accuracy) '
+        'VALUES (@id, @reporter, @rider, @kind, @description, @turn, @reportedAt, @lat, @lon, @accuracy) '
         'ON CONFLICT (id) DO NOTHING',
       ),
       parameters: {
@@ -97,6 +99,9 @@ final class Store {
         'description': incident.description.text,
         'turn': incident.turn.value,
         'reportedAt': incident.reportedAt,
+        'lat': incident.position?.latitude,
+        'lon': incident.position?.longitude,
+        'accuracy': incident.position?.accuracyMeters,
       },
     );
     return result.affectedRows == 1;
@@ -206,6 +211,74 @@ final class Store {
     ];
   }
 
+  // ---- repeated operations (Idempotency-Key) ----
+
+  /// Forgets keys older than [before]. Runs before every keyed request, so the
+  /// table never holds more than the keys of the last [before] period.
+  Future<void> forgetKeysOlderThan(DateTime before) async {
+    await _pool.execute(
+      Sql.named('DELETE FROM idempotency_keys WHERE created_at < @before'),
+      parameters: {'before': before},
+    );
+  }
+
+  /// Claims [key] for a request with [fingerprint]. True when this request is
+  /// the one to run: the key is new, or an earlier try with the same request
+  /// was abandoned (it started before [abandonedBefore] and never finished,
+  /// for example the server stopped in the middle).
+  Future<bool> claimKey({
+    required String userId,
+    required String key,
+    required String fingerprint,
+    required DateTime now,
+    required DateTime abandonedBefore,
+  }) async {
+    final result = await _pool.execute(
+      Sql.named('''
+        INSERT INTO idempotency_keys AS saved (user_id, key, fingerprint, created_at)
+        VALUES (@user, @key, @fingerprint, @now)
+        ON CONFLICT (user_id, key) DO UPDATE SET created_at = @now
+          WHERE saved.status IS NULL AND saved.fingerprint = @fingerprint AND saved.created_at < @abandoned
+      '''),
+      parameters: {'user': userId, 'key': key, 'fingerprint': fingerprint, 'now': now, 'abandoned': abandonedBefore},
+    );
+    return result.affectedRows == 1;
+  }
+
+  /// What is stored for a key that could not be claimed.
+  Future<({String fingerprint, int? status, String? body})?> savedKey(String userId, String key) async {
+    final rows = await _rows(
+      _pool,
+      'SELECT fingerprint, status, body FROM idempotency_keys WHERE user_id = @user AND key = @key',
+      {'user': userId, 'key': key},
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    return (fingerprint: row['fingerprint']! as String, status: row['status'] as int?, body: row['body'] as String?);
+  }
+
+  /// Keeps the answer the first request got, to give it again.
+  Future<void> completeKey(String userId, String key, {required int status, required String body}) async {
+    await _pool.execute(
+      Sql.named('UPDATE idempotency_keys SET status = @status, body = @body WHERE user_id = @user AND key = @key'),
+      parameters: {'status': status, 'body': body, 'user': userId, 'key': key},
+    );
+  }
+
+  /// The request failed inside the server: the key is free for the next try.
+  Future<void> releaseKey(String userId, String key) async {
+    await _pool.execute(
+      Sql.named('DELETE FROM idempotency_keys WHERE user_id = @user AND key = @key'),
+      parameters: {'user': userId, 'key': key},
+    );
+  }
+
+  /// How many incidents have [id]; for the tests of repeated requests.
+  Future<int> countIncidentsWithId(String id) async {
+    final rows = await _rows(_pool, 'SELECT count(*) AS n FROM incidents WHERE id = @id', {'id': id});
+    return rows.first['n']! as int;
+  }
+
   // ---- rows to domain ----
 
   User _user(_Row row) => userFromDto(
@@ -214,6 +287,10 @@ final class Store {
 
   Incident _incident(_Row row) {
     String? time(Object? value) => (value as DateTime?)?.toUtc().toIso8601String();
+    double? number(Object? value) => (value as num?)?.toDouble();
+    final lat = number(row['position_lat']);
+    final lon = number(row['position_lon']);
+    final accuracy = number(row['position_accuracy']);
     return incidentFromDto(
       IncidentDto(
         id: row['id']! as String,
@@ -231,6 +308,9 @@ final class Store {
           penaltyPoints: row['penalty_points'] as int?,
           reason: row['dismissal_reason'] as String?,
         ),
+        position: lat == null || lon == null || accuracy == null
+            ? null
+            : PositionDto(latitude: lat, longitude: lon, accuracyMeters: accuracy),
       ),
     );
   }

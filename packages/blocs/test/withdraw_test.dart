@@ -61,7 +61,9 @@ void main() {
 
   test('a report the direction has acted on stays, and the server is not asked', () async {
     final bloc = await loadedBloc(marshal);
-    await expectStates(bloc, const IncidentWithdrawn(IncidentId('i-2')), [rejectedWith(const NotWithdrawable())]);
+    await expectStates(bloc, const IncidentWithdrawn(IncidentId('i-2')), [
+      rejectedWith(NotWithdrawable(stage: IncidentStage.confirmed, at: raceStart)),
+    ]);
     expect(repository.withdrawCalls, 0);
   });
 

@@ -15,6 +15,7 @@ abstract final class ErrorCodes {
   static const notFound = 'not_found';
   static const wrongApp = 'wrong_app';
   static const notWithdrawable = 'not_withdrawable';
+  static const invalidPosition = 'invalid_position';
 
   // Transport and session (no counterpart in the domain).
   // (`wrong_app` is above: it is a rule of the domain.)
@@ -23,6 +24,14 @@ abstract final class ErrorCodes {
   static const sessionExpired = 'session_expired';
   static const badRequest = 'bad_request';
   static const internal = 'internal_error';
+
+  // Repeated operations (Idempotency-Key).
+  /// The same key came with a different request: a bug in the client, never
+  /// something to retry.
+  static const idempotencyKeyReused = 'idempotency_key_reused';
+
+  /// The first request with this key is still being handled: try again soon.
+  static const idempotencyKeyInUse = 'idempotency_key_in_use';
 }
 
 /// Keys of the `data` object of an error: the figures of the rule, so the
@@ -36,4 +45,13 @@ abstract final class ErrorKeys {
   static const from = 'from';
   static const to = 'to';
   static const app = 'app';
+
+  /// For `not_withdrawable`: the stage the report is in and when the direction
+  /// put it there (ISO 8601, UTC).
+  static const stage = 'stage';
+
+  /// For `invalid_position`: the accuracy that was sent (meters, may have a
+  /// decimal part) and the most that is accepted.
+  static const accuracy = 'accuracy';
+  static const at = 'at';
 }

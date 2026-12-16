@@ -21,6 +21,14 @@ abstract final class ApiHeaders {
   /// Which application is calling, so the server can refuse a login to the
   /// wrong one. It is only a label: rights never depend on it.
   static const clientApp = 'x-client-app';
+
+  /// A key the client makes once for one operation (a report made without a
+  /// signal) and sends with every try. The server answers a repeated key with
+  /// the answer it gave the first time, without doing anything again.
+  static const idempotencyKey = 'idempotency-key';
+
+  /// Set by the server on an answer it gives again for a key it already knows.
+  static const idempotentReplayed = 'idempotent-replayed';
 }
 
 abstract final class ClientApps {

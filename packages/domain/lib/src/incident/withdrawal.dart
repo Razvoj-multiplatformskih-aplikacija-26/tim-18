@@ -3,6 +3,7 @@ import '../result.dart';
 import '../user.dart';
 import 'access_policy.dart';
 import 'incident.dart';
+import 'incident_stage.dart';
 import 'incident_status.dart';
 
 /// Whether nobody has acted on the report yet. The clients use it to decide
@@ -13,6 +14,8 @@ bool isWithdrawable(Incident incident) => incident.status is Reported;
 /// "reported". Gives back the incident that is to be removed.
 Result<Incident> withdrawIncident(Incident incident, {required User by}) {
   if (!AccessPolicy.canWithdraw(by, incident)) return const Failure(NotAllowed());
-  if (!isWithdrawable(incident)) return const Failure(NotWithdrawable());
+  if (!isWithdrawable(incident)) {
+    return Failure(NotWithdrawable(stage: incident.status.stage, at: incident.status.decidedAt));
+  }
   return Success(incident);
 }

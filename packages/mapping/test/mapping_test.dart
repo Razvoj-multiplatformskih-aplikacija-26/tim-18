@@ -41,6 +41,25 @@ void main() {
       });
     }
 
+    test('the position from the phone survives the wire, and a report without one stays without', () {
+      final position = MarshalPosition.parse(latitude: 43.9975, longitude: 11.3719, accuracyMeters: 8).valueOrNull!;
+      final base = _incident(const Reported());
+      final withPosition = Incident(
+        id: base.id,
+        reporterId: base.reporterId,
+        riderId: base.riderId,
+        kind: base.kind,
+        description: base.description,
+        turn: base.turn,
+        reportedAt: base.reportedAt,
+        position: position,
+      );
+      expect(incidentFromDto(_overTheWire(incidentToDto(withPosition))).position, position);
+      expect(incidentFromDto(_overTheWire(incidentToDto(base))).position, isNull);
+      expect(reportRequestFromIncident(withPosition).toJson()['position'], isA<Map<String, Object?>>());
+      expect(reportRequestFromIncident(base).toJson().containsKey('position'), isFalse);
+    });
+
     test('an unknown kind is a MappingException, not a crash somewhere else', () {
       final dto = IncidentDto(
         id: 'i-1',
@@ -101,6 +120,8 @@ void main() {
       const NotAllowed(),
       const NotFound(),
       const NotWithdrawable(),
+      NotWithdrawable(stage: IncidentStage.confirmed, at: DateTime.utc(2026, 12, 20, 14, 35)),
+      const InvalidPosition(accuracyMeters: 1200),
       const WrongApp(ClientApp.backoffice),
     ];
 
@@ -109,7 +130,7 @@ void main() {
         final wire = ApiErrorDto.fromJson(jsonDecode(jsonEncode(domainErrorToDto(error).toJson())) as Json);
         final back = domainErrorFromDto(wire);
         expect(back.runtimeType, error.runtimeType);
-        if (error is! ReasonRequired && error is! NotAllowed && error is! NotFound && error is! NotWithdrawable) {
+        if (error is! ReasonRequired && error is! NotAllowed && error is! NotFound) {
           expect(back, error);
         }
       });

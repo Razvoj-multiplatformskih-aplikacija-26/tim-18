@@ -4,6 +4,7 @@ import '../identifiers.dart';
 import 'description.dart';
 import 'incident_kind.dart';
 import 'incident_status.dart';
+import 'marshal_position.dart';
 import 'turn_number.dart';
 
 @immutable
@@ -17,6 +18,7 @@ final class Incident {
     required this.turn,
     required this.reportedAt,
     this.status = const Reported(),
+    this.position,
   });
 
   final IncidentId id;
@@ -27,6 +29,9 @@ final class Incident {
   final TurnNumber turn;
   final DateTime reportedAt;
   final IncidentStatus status;
+
+  /// Where the marshal was when reporting; null when the phone could not say.
+  final MarshalPosition? position;
 
   bool get isOpen => status.isOpen;
 
@@ -40,6 +45,7 @@ final class Incident {
       turn: turn,
       reportedAt: reportedAt,
       status: status ?? this.status,
+      position: position,
     );
   }
 
@@ -53,10 +59,11 @@ final class Incident {
       other.description == description &&
       other.turn == turn &&
       other.reportedAt == reportedAt &&
-      other.status == status;
+      other.status == status &&
+      other.position == position;
 
   @override
-  int get hashCode => Object.hash(id, reporterId, riderId, kind, description, turn, reportedAt, status);
+  int get hashCode => Object.hash(id, reporterId, riderId, kind, description, turn, reportedAt, status, position);
 
   @override
   String toString() => 'Incident($id, $riderId, ${kind.name}, turn ${turn.value}, $status)';

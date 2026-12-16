@@ -66,6 +66,29 @@ final class RiderDto {
   Json toJson() => {'id': id, 'number': number, 'name': name};
 }
 
+/// Where the marshal stood, in degrees (WGS 84) and meters. Numbers on the
+/// wire may come without a decimal part, so they are read as any number.
+final class PositionDto {
+  const PositionDto({required this.latitude, required this.longitude, required this.accuracyMeters});
+
+  factory PositionDto.fromJson(Json json) => PositionDto(
+    latitude: requiredField<num>(json, 'latitude').toDouble(),
+    longitude: requiredField<num>(json, 'longitude').toDouble(),
+    accuracyMeters: requiredField<num>(json, 'accuracyMeters').toDouble(),
+  );
+
+  final double latitude;
+  final double longitude;
+  final double accuracyMeters;
+
+  Json toJson() => {'latitude': latitude, 'longitude': longitude, 'accuracyMeters': accuracyMeters};
+}
+
+PositionDto? _position(Json json) {
+  final value = optionalField<Json>(json, 'position');
+  return value == null ? null : PositionDto.fromJson(value);
+}
+
 /// The status of an incident: the stage and only the data that stage has.
 final class StatusDto {
   const StatusDto({required this.stage, this.by, this.at, this.penaltyKind, this.penaltyPoints, this.reason});
@@ -109,6 +132,7 @@ final class IncidentDto {
     required this.turn,
     required this.reportedAt,
     required this.status,
+    this.position,
   });
 
   factory IncidentDto.fromJson(Json json) => IncidentDto(
@@ -120,6 +144,7 @@ final class IncidentDto {
     turn: requiredField<int>(json, 'turn'),
     reportedAt: requiredField<String>(json, 'reportedAt'),
     status: StatusDto.fromJson(requiredField<Json>(json, 'status')),
+    position: _position(json),
   );
 
   final String id;
@@ -133,6 +158,10 @@ final class IncidentDto {
   final String reportedAt;
   final StatusDto status;
 
+  /// Optional: a report from a phone without location has none. A client that
+  /// does not know the field simply ignores it.
+  final PositionDto? position;
+
   Json toJson() => {
     'id': id,
     'reporterId': reporterId,
@@ -142,6 +171,7 @@ final class IncidentDto {
     'turn': turn,
     'reportedAt': reportedAt,
     'status': status.toJson(),
+    if (position != null) 'position': position!.toJson(),
   };
 }
 
@@ -156,6 +186,7 @@ final class ReportRequestDto {
     required this.description,
     required this.turn,
     required this.reportedAt,
+    this.position,
   });
 
   factory ReportRequestDto.fromJson(Json json) => ReportRequestDto(
@@ -165,6 +196,7 @@ final class ReportRequestDto {
     description: requiredField<String>(json, 'description'),
     turn: requiredField<int>(json, 'turn'),
     reportedAt: requiredField<String>(json, 'reportedAt'),
+    position: _position(json),
   );
 
   final String id;
@@ -173,6 +205,7 @@ final class ReportRequestDto {
   final String description;
   final int turn;
   final String reportedAt;
+  final PositionDto? position;
 
   Json toJson() => {
     'id': id,
@@ -181,6 +214,7 @@ final class ReportRequestDto {
     'description': description,
     'turn': turn,
     'reportedAt': reportedAt,
+    if (position != null) 'position': position!.toJson(),
   };
 }
 

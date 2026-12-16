@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'client_app.dart';
+import 'incident/incident_stage.dart';
 import 'incident/incident_status.dart';
 
 sealed class DomainError {
@@ -105,18 +106,46 @@ final class NotFound extends DomainError {
 
 /// A marshal tried to take back a report that the direction has already acted
 /// on. Only a report that is still in the state "reported" can be withdrawn.
+///
+/// [stage] and [at] say what the direction did and when, so the marshal whose
+/// withdrawal lost (it was made without a signal and arrived later) is told
+/// why. Both are null when the server that refused is older and did not say.
 @immutable
 final class NotWithdrawable extends DomainError {
-  const NotWithdrawable();
+  const NotWithdrawable({this.stage, this.at});
+
+  /// The stage the report was in when the withdrawal arrived.
+  final IncidentStage? stage;
+
+  /// When the direction moved it there (server time, UTC).
+  final DateTime? at;
 
   @override
-  bool operator ==(Object other) => other is NotWithdrawable;
+  bool operator ==(Object other) => other is NotWithdrawable && other.stage == stage && other.at == at;
 
   @override
-  int get hashCode => (NotWithdrawable).hashCode;
+  int get hashCode => Object.hash(NotWithdrawable, stage, at);
 
   @override
-  String toString() => 'NotWithdrawable()';
+  String toString() => 'NotWithdrawable(${stage?.name} at $at)';
+}
+
+/// A position that is not on Earth, or too imprecise to place the marshal on
+/// the track (see `MarshalPosition.maxAccuracyMeters`).
+@immutable
+final class InvalidPosition extends DomainError {
+  const InvalidPosition({required this.accuracyMeters});
+
+  final double accuracyMeters;
+
+  @override
+  bool operator ==(Object other) => other is InvalidPosition && other.accuracyMeters == accuracyMeters;
+
+  @override
+  int get hashCode => Object.hash(InvalidPosition, accuracyMeters);
+
+  @override
+  String toString() => 'InvalidPosition(±${accuracyMeters}m)';
 }
 
 /// The user signed in to the wrong application (a marshal in the backoffice,

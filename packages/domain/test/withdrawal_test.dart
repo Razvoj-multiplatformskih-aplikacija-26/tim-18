@@ -30,7 +30,10 @@ void main() {
       for (final status in statuses) {
         final incident = incidentAt(raceStart, status: status);
         expect(isWithdrawable(incident), isFalse);
-        expect(withdrawIncident(incident, by: marshal).errorOrNull, const NotWithdrawable());
+        expect(
+          withdrawIncident(incident, by: marshal).errorOrNull,
+          NotWithdrawable(stage: status.stage, at: raceStart),
+        );
       }
     });
 

@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:contract/contract.dart';
+import 'package:crypto/crypto.dart';
 import 'package:domain/domain.dart';
 import 'package:mapping/mapping.dart';
 
@@ -15,7 +17,8 @@ import 'token.dart';
 const _corsHeaders = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
-  'access-control-allow-headers': 'authorization, content-type, x-client-app',
+  'access-control-allow-headers': 'authorization, content-type, x-client-app, idempotency-key',
+  'access-control-expose-headers': 'idempotent-replayed',
   'access-control-max-age': '600',
 };
 
@@ -24,6 +27,15 @@ const _maxLimit = 200;
 
 /// A report may not claim to be from the future (a phone with a wrong clock).
 const _clockSkew = Duration(minutes: 5);
+
+/// How long the server remembers an Idempotency-Key: a race weekend, Friday
+/// practice to Sunday race. A report sent again later is still recognised by
+/// its id (see `_report`), so nothing is ever recorded twice.
+const idempotencyKeyLifetime = Duration(hours: 72);
+
+/// A first request that started this long ago and never finished (the server
+/// stopped in the middle) no longer blocks its key.
+const idempotencyAbandonedAfter = Duration(seconds: 60);
 
 /// Every rule is checked here before anything is written, with the same domain
 /// functions the clients use. Who is calling is known only from the token this
@@ -40,10 +52,18 @@ final class Api {
 
   Future<ApiResponse> handle(ApiRequest request) async {
     if (request.method == 'OPTIONS') return const ApiResponse(204, '', headers: _corsHeaders);
+    final key = request.header(ApiHeaders.idempotencyKey);
+    final response = key == null || request.method == 'GET' ? await _respond(request) : await _once(request, key);
+    return response.withHeaders(_corsHeaders);
+  }
+
+  /// Every answer, refusals included, as a response: a refusal is an answer
+  /// too, and the same refusal is given again for the same key.
+  Future<ApiResponse> _respond(ApiRequest request) async {
     try {
-      return (await _route(request)).withHeaders(_corsHeaders);
+      return await _route(request);
     } on ApiException catch (e) {
-      return ApiResponse.json(e.status, e.error.toJson()).withHeaders(_corsHeaders);
+      return ApiResponse.json(e.status, e.error.toJson());
     } on FormatException {
       return _error(400, ErrorCodes.badRequest);
     } on MappingException {
@@ -54,8 +74,61 @@ final class Api {
     }
   }
 
-  ApiResponse _error(int status, String code) =>
-      ApiResponse.json(status, ApiErrorDto(code: code).toJson()).withHeaders(_corsHeaders);
+  /// A write that carries an Idempotency-Key has its effect at most once.
+  ///
+  /// * a new key: the request runs and its answer is kept with the key;
+  /// * the same key and the same request: the kept answer, nothing runs again;
+  /// * the same key with another request: refused (422), it is a client bug;
+  /// * the same key while the first is still running: 409, try again soon.
+  ///
+  /// Keys belong to the user who sent them, so one user's key never answers
+  /// another's request. An answer of 5xx is not kept: the key stays free.
+  Future<ApiResponse> _once(ApiRequest request, String key) async {
+    if (key.isEmpty || key.length > 255) return _error(400, ErrorCodes.badRequest);
+    final User user;
+    try {
+      user = await _authenticate(request);
+    } on ApiException catch (e) {
+      return ApiResponse.json(e.status, e.error.toJson());
+    }
+
+    final userId = user.id.value;
+    final fingerprint = sha256.convert(utf8.encode('${request.method} ${request.path}\n${request.body}')).toString();
+    final now = _now().toUtc();
+    await _store.forgetKeysOlderThan(now.subtract(idempotencyKeyLifetime));
+    final claimed = await _store.claimKey(
+      userId: userId,
+      key: key,
+      fingerprint: fingerprint,
+      now: now,
+      abandonedBefore: now.subtract(idempotencyAbandonedAfter),
+    );
+
+    if (!claimed) {
+      final saved = await _store.savedKey(userId, key);
+      if (saved == null) return _error(409, ErrorCodes.idempotencyKeyInUse);
+      if (saved.fingerprint != fingerprint) return _error(422, ErrorCodes.idempotencyKeyReused);
+      final status = saved.status;
+      if (status == null) return _error(409, ErrorCodes.idempotencyKeyInUse);
+      return ApiResponse(status, saved.body ?? '', headers: const {ApiHeaders.idempotentReplayed: 'true'});
+    }
+
+    final ApiResponse response;
+    try {
+      response = await _respond(request);
+    } catch (_) {
+      await _store.releaseKey(userId, key);
+      rethrow;
+    }
+    if (response.status >= 500) {
+      await _store.releaseKey(userId, key);
+    } else {
+      await _store.completeKey(userId, key, status: response.status, body: response.body);
+    }
+    return response;
+  }
+
+  ApiResponse _error(int status, String code) => ApiResponse.json(status, ApiErrorDto(code: code).toJson());
 
   Future<ApiResponse> _route(ApiRequest request) {
     final segments = [
@@ -180,6 +253,18 @@ final class Api {
     final now = _now().toUtc();
     final reportedAt = input.reportedAt.isAfter(now.add(_clockSkew)) ? now : input.reportedAt;
 
+    // The position comes from the phone; it is checked like any other input.
+    MarshalPosition? position;
+    if (input.position case final raw?) {
+      final parsed = MarshalPosition.parse(
+        latitude: raw.latitude,
+        longitude: raw.longitude,
+        accuracyMeters: raw.accuracyMeters,
+      );
+      position = parsed.valueOrNull;
+      if (position == null) throw ApiException.domain(parsed.errorOrNull!);
+    }
+
     // The same domain function the mobile app calls before it sends.
     final result = reportIncident(
       id: input.id,
@@ -189,6 +274,7 @@ final class Api {
       description: input.description,
       turn: input.turn,
       now: reportedAt,
+      position: position,
     );
     final incident = result.valueOrNull;
     if (incident == null) throw ApiException.domain(result.errorOrNull!);

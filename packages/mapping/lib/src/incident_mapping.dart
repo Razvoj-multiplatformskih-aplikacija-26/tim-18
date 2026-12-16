@@ -70,6 +70,16 @@ IncidentStatus statusFromDto(StatusDto dto) {
   };
 }
 
+// ---- position ----
+
+PositionDto positionToDto(MarshalPosition position) =>
+    PositionDto(latitude: position.latitude, longitude: position.longitude, accuracyMeters: position.accuracyMeters);
+
+MarshalPosition positionFromDto(PositionDto dto) => _valid(
+  MarshalPosition.parse(latitude: dto.latitude, longitude: dto.longitude, accuracyMeters: dto.accuracyMeters),
+  'position',
+);
+
 // ---- incident ----
 
 IncidentDto incidentToDto(Incident incident) => IncidentDto(
@@ -81,6 +91,7 @@ IncidentDto incidentToDto(Incident incident) => IncidentDto(
   turn: incident.turn.value,
   reportedAt: _time(incident.reportedAt),
   status: statusToDto(incident.status),
+  position: incident.position == null ? null : positionToDto(incident.position!),
 );
 
 Incident incidentFromDto(IncidentDto dto) => Incident(
@@ -92,6 +103,7 @@ Incident incidentFromDto(IncidentDto dto) => Incident(
   turn: _valid(TurnNumber.parse(dto.turn), 'turn'),
   reportedAt: _parseTime(dto.reportedAt, 'reportedAt'),
   status: statusFromDto(dto.status),
+  position: dto.position == null ? null : positionFromDto(dto.position!),
 );
 
 // ---- report ----
@@ -104,6 +116,7 @@ ReportRequestDto reportRequestFromIncident(Incident incident) => ReportRequestDt
   description: incident.description.text,
   turn: incident.turn.value,
   reportedAt: _time(incident.reportedAt),
+  position: incident.position == null ? null : positionToDto(incident.position!),
 );
 
 /// The raw input of a report as the server received it: nothing is validated
@@ -116,6 +129,7 @@ final class ReportInput {
     required this.description,
     required this.turn,
     required this.reportedAt,
+    this.position,
   });
 
   final IncidentId id;
@@ -124,6 +138,9 @@ final class ReportInput {
   final String description;
   final int turn;
   final DateTime reportedAt;
+
+  /// Raw numbers: `MarshalPosition.parse` decides whether they are accepted.
+  final PositionDto? position;
 }
 
 ReportInput reportInputFromDto(ReportRequestDto dto) => ReportInput(
@@ -133,6 +150,7 @@ ReportInput reportInputFromDto(ReportRequestDto dto) => ReportInput(
   description: dto.description,
   turn: dto.turn,
   reportedAt: _parseTime(dto.reportedAt, 'reportedAt'),
+  position: dto.position,
 );
 
 // ---- decisions ----

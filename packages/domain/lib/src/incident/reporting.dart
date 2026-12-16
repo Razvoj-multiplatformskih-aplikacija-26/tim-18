@@ -6,6 +6,7 @@ import 'access_policy.dart';
 import 'description.dart';
 import 'incident.dart';
 import 'incident_kind.dart';
+import 'marshal_position.dart';
 import 'turn_number.dart';
 
 Result<Incident> reportIncident({
@@ -16,6 +17,7 @@ Result<Incident> reportIncident({
   required String description,
   required int turn,
   required DateTime now,
+  MarshalPosition? position,
 }) {
   if (!AccessPolicy.canReport(by)) return const Failure(NotAllowed());
   final parsedDescription = IncidentDescription.parse(description);
@@ -31,6 +33,7 @@ Result<Incident> reportIncident({
       description: parsedDescription.valueOrNull!,
       turn: parsedTurn.valueOrNull!,
       reportedAt: now.toUtc(),
+      position: position,
     ),
   );
 }

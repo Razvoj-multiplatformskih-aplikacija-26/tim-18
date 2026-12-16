@@ -13,10 +13,29 @@ extension DomainErrorMessage on DomainError {
     InvalidTransition() => 'Ova promena stanja nije dozvoljena.',
     NotAllowed() => 'Nemate dozvolu za ovu akciju.',
     NotFound() => 'Traženi zapis ne postoji.',
-    NotWithdrawable() => 'Prijava je već u obradi i ne može da se povuče.',
+    NotWithdrawable(:final stage, :final at) => _notWithdrawable(stage, at),
+    InvalidPosition() =>
+      'Pozicija nije dovoljno tačna (dozvoljeno do ${MarshalPosition.maxAccuracyMeters.round()} m). Prijava može i bez nje.',
     WrongApp(:final app) => switch (app) {
       ClientApp.backoffice => 'Backoffice je za osoblje trke.',
       ClientApp.mobile => 'Ova aplikacija je za marshale.',
     },
   };
 }
+
+/// The direction acted first. Said with what it did and when (local time), so
+/// a marshal whose withdrawal arrived late knows why it does not count.
+String _notWithdrawable(IncidentStage? stage, DateTime? at) {
+  final done = switch (stage) {
+    IncidentStage.confirmed => 'potvrdila ovu prijavu',
+    IncidentStage.underReview => 'uzela ovu prijavu u razmatranje',
+    IncidentStage.penaltyIssued => 'izrekla kaznu po ovoj prijavi',
+    IncidentStage.dismissed => 'odbacila ovu prijavu',
+    IncidentStage.reported || null => null,
+  };
+  if (done == null) return 'Prijava je već u obradi i ne može da se povuče.';
+  final when = at == null ? '' : ' u ${_clock(at.toLocal())}';
+  return 'Direkcija je$when $done, pre nego što je povlačenje stiglo. Prijava ostaje.';
+}
+
+String _clock(DateTime time) => '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';

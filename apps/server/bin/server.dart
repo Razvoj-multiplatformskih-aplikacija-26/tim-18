@@ -38,7 +38,7 @@ Future<void> main() async {
 /// into an [ApiRequest] and the [ApiResponse] back. All rules are in [Api].
 Future<Response> _adapt(Api api, Request request) async {
   final headers = <String, String>{};
-  for (final name in const ['authorization', 'x-client-app', 'content-type']) {
+  for (final name in const ['authorization', 'x-client-app', 'content-type', 'idempotency-key']) {
     final Object? raw = request.headers[name];
     final value = raw is Iterable ? raw.join(',') : raw?.toString();
     if (value != null && value.isNotEmpty) headers[name] = value;

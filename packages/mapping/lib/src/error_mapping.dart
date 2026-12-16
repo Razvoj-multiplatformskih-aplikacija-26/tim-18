@@ -27,7 +27,17 @@ ApiErrorDto domainErrorToDto(DomainError error) => switch (error) {
   ),
   NotAllowed() => const ApiErrorDto(code: ErrorCodes.notAllowed),
   NotFound() => const ApiErrorDto(code: ErrorCodes.notFound),
-  NotWithdrawable() => const ApiErrorDto(code: ErrorCodes.notWithdrawable),
+  NotWithdrawable(:final stage, :final at) => ApiErrorDto(
+    code: ErrorCodes.notWithdrawable,
+    data: {if (stage != null) ErrorKeys.stage: stage.name, if (at != null) ErrorKeys.at: at.toUtc().toIso8601String()},
+  ),
+  InvalidPosition(:final accuracyMeters) => ApiErrorDto(
+    code: ErrorCodes.invalidPosition,
+    data: {
+      if (accuracyMeters.isFinite) ErrorKeys.accuracy: accuracyMeters,
+      ErrorKeys.max: MarshalPosition.maxAccuracyMeters,
+    },
+  ),
   WrongApp(:final app) => ApiErrorDto(code: ErrorCodes.wrongApp, data: {ErrorKeys.app: app.name}),
 };
 
@@ -60,7 +70,15 @@ DomainError? domainErrorFromDto(ApiErrorDto dto) {
     case ErrorCodes.notFound:
       return const NotFound();
     case ErrorCodes.notWithdrawable:
-      return const NotWithdrawable();
+      // An older server sends no figures; the client then words it in general.
+      final at = dto.stringData(ErrorKeys.at);
+      return NotWithdrawable(
+        stage: _stage(dto.stringData(ErrorKeys.stage)),
+        at: at == null ? null : DateTime.tryParse(at)?.toUtc(),
+      );
+    case ErrorCodes.invalidPosition:
+      final accuracy = dto.data[ErrorKeys.accuracy];
+      return InvalidPosition(accuracyMeters: accuracy is num ? accuracy.toDouble() : double.nan);
     case ErrorCodes.wrongApp:
       final app = _clientApp(dto.stringData(ErrorKeys.app));
       return app == null ? null : WrongApp(app);

@@ -8,6 +8,7 @@ export 'src/incident/incident.dart';
 export 'src/incident/incident_kind.dart';
 export 'src/incident/incident_stage.dart';
 export 'src/incident/incident_status.dart';
+export 'src/incident/marshal_position.dart';
 export 'src/incident/penalty.dart';
 export 'src/incident/reporting.dart';
 export 'src/incident/transitions.dart';

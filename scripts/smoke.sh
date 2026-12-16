@@ -108,5 +108,26 @@ else
   echo "  FAIL povlačenje $WC, potvrda $CC"; FAILED=1
 fi
 
+echo "== KT3: ista operacija dvaput sa istim ključem (Idempotency-Key)"
+keyed() { # metoda putanja token ključ telo
+  curl -s -X "$1" "$BASE$2" -H 'content-type: application/json' -H 'x-client-app: mobile' \
+    -H "authorization: Bearer $3" -H "idempotency-key: $4" ${5:+-d "$5"} -D /tmp/smoke_headers -w $'\n%{http_code}'
+}
+K="kljuc-$RANDOM-$RANDOM"; ID="i-smoke-k-$RANDOM"; BODY=$(rep "$ID" r-90 "Prijava napravljena bez signala na stazi." 3)
+R1=$(keyed POST /api/incidents "$MAR" "$K" "$BODY"); expect "prvi pokušaj" 201 "$R1"
+R2=$(keyed POST /api/incidents "$MAR" "$K" "$BODY"); expect "drugi pokušaj, isti ključ: sačuvan odgovor" 201 "$R2"
+grep -qi '^idempotent-replayed: true' /tmp/smoke_headers && echo "  OK   odgovor nosi idempotent-replayed: true" || { echo "  FAIL nema zaglavlja idempotent-replayed"; FAILED=1; }
+[ "$(body "$R1")" = "$(body "$R2")" ] && echo "  OK   isti odgovor" || { echo "  FAIL odgovori se razlikuju"; FAILED=1; }
+COUNT=$(body "$(call GET '/api/incidents?limit=200' "$DIR")" | grep -o "\"$ID\"" | wc -l | tr -d ' ')
+[ "$COUNT" = 1 ] && echo "  OK   jedan zapis u bazi" || { echo "  FAIL zapisa: $COUNT"; FAILED=1; }
+OTHER=$(rep "i-smoke-k2-$RANDOM" r-90 "Druga prijava sa istim ključem, greška klijenta." 3)
+expect "isti ključ, drugo telo" 422 "$(keyed POST /api/incidents "$MAR" "$K" "$OTHER")" idempotency_key_reused
+echo "  (u bazi: docker compose exec db psql -U race -d race_direction -c 'select user_id, key, status from idempotency_keys')"
+
+echo "== KT3: povlačenje bez mreže stiže posle potvrde direkcije"
+C="i-smoke-c-$RANDOM"; BODY=$(rep "$C" r-90 "Vozač je pao u krivini, prijava za sukob." 3); call POST /api/incidents "$MAR" mobile "$BODY" > /dev/null
+call POST "/api/incidents/$C/decision" "$DIR" backoffice '{"action":"confirm"}' > /dev/null
+expect "zakasnelo povlačenje je odbijeno, sa stanjem i vremenom" 409 "$(keyed DELETE "/api/incidents/$C" "$MAR" "kljuc-$RANDOM")" '"stage":"confirmed"'
+
 echo
 [ $FAILED = 0 ] && echo "SVE PROŠLO" || { echo "NEKA PROVERA NIJE PROŠLA"; exit 1; }
