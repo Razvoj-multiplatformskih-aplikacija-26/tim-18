@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blocs/auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -52,9 +54,14 @@ class _RaceDirectionRootState extends State<RaceDirectionRoot> {
       child: BlocProvider<AuthBloc>.value(
         value: _auth,
         child: BlocListener<AuthBloc, AuthState>(
-          // No login, no token: nothing goes out with an old one.
+          // No login, no token: nothing goes out with an old one. A deliberate
+          // sign-out (online or not) also removes the user's data from the
+          // device. An expired login keeps it, for the same user to come back to.
           listener: (context, state) {
             if (state is! SignedIn) widget.connection.api.token = null;
+            if (state is SignedOut && state.notice == null && state.rule == null) {
+              unawaited(widget.connection.localStore.clear());
+            }
           },
           child: MaterialApp.router(
             title: 'Race Direction',

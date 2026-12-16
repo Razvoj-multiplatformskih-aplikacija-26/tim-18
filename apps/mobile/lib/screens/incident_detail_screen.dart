@@ -9,6 +9,7 @@ import '../router.dart';
 import '../text/error_messages.dart';
 import '../text/labels.dart';
 import '../widgets/status_chip.dart';
+import '../widgets/sync_status_bar.dart';
 
 class IncidentDetailScreen extends StatelessWidget {
   const IncidentDetailScreen({super.key, required this.incidentId});
@@ -49,13 +50,26 @@ class IncidentDetailScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(title: const Text('Detalji incidenta')),
         body: BlocBuilder<IncidentsBloc, IncidentsState>(
-          builder: (context, state) => switch (state) {
-            IncidentsLoading() => const Center(child: CircularProgressIndicator()),
-            IncidentsFailure() => const Center(child: Text('Incidenti nisu učitani.')),
-            final IncidentsLoaded loaded => _Body(
-              incident: _find(loaded.incidents),
-              busy: loaded.submission == SubmissionStatus.inProgress,
-            ),
+          builder: (context, state) {
+            final content = switch (state) {
+              IncidentsLoading() => const Center(child: CircularProgressIndicator()),
+              IncidentsFailure() => const Center(child: Text('Incidenti nisu učitani.')),
+              final IncidentsLoaded loaded => _Body(
+                incident: _find(loaded.incidents),
+                busy: loaded.submission == SubmissionStatus.inProgress,
+              ),
+            };
+            final sync = state is IncidentsLoaded ? state.sync : null;
+            if (sync == null) return content;
+            return Column(
+              children: [
+                SyncStatusBar(
+                  status: sync,
+                  onRefresh: () => context.read<IncidentsBloc>().add(const IncidentsRequested()),
+                ),
+                Expanded(child: content),
+              ],
+            );
           },
         ),
       ),

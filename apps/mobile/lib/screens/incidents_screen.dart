@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../router.dart';
 import '../widgets/account_button.dart';
 import '../widgets/debug_menu.dart';
+import '../widgets/sync_status_bar.dart';
 import '../widgets/incident_tile.dart';
 
 class IncidentsScreen extends StatelessWidget {
@@ -17,13 +18,26 @@ class IncidentsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Incidenti'), actions: const [DebugMenu(), AccountButton()]),
       body: BlocBuilder<IncidentsBloc, IncidentsState>(
-        builder: (context, state) => switch (state) {
-          IncidentsLoading() => const Center(child: CircularProgressIndicator()),
-          IncidentsFailure() => _ErrorView(
-            onRetry: () => context.read<IncidentsBloc>().add(const IncidentsRequested()),
-          ),
-          IncidentsLoaded(isEmpty: true) => const _EmptyView(),
-          IncidentsLoaded(:final incidents) => _IncidentList(incidents: incidents),
+        builder: (context, state) {
+          final content = switch (state) {
+            IncidentsLoading() => const Center(child: CircularProgressIndicator()),
+            IncidentsFailure() => _ErrorView(
+              onRetry: () => context.read<IncidentsBloc>().add(const IncidentsRequested()),
+            ),
+            IncidentsLoaded(isEmpty: true) => const _EmptyView(),
+            IncidentsLoaded(:final incidents) => _IncidentList(incidents: incidents),
+          };
+          final sync = state is IncidentsLoaded ? state.sync : null;
+          if (sync == null) return content;
+          return Column(
+            children: [
+              SyncStatusBar(
+                status: sync,
+                onRefresh: () => context.read<IncidentsBloc>().add(const IncidentsRequested()),
+              ),
+              Expanded(child: content),
+            ],
+          );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(

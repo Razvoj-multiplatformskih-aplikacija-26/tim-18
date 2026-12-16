@@ -1,14 +1,23 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:domain/domain.dart';
 
+import 'incident_feed.dart';
 import 'incident_repository.dart';
 import 'incidents_event.dart';
 import 'incidents_state.dart';
+import 'sync_status.dart';
 
 class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
-  IncidentsBloc({required this._repository, required this._user, required this._newId, DateTime Function()? now})
-    : _now = now ?? DateTime.now,
-      super(const IncidentsLoading()) {
+  IncidentsBloc({
+    required this._repository,
+    required this._user,
+    required this._newId,
+    this._feed,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now,
+       super(const IncidentsLoading()) {
     on<IncidentsRequested>(_onRequested);
     on<IncidentReported>(_onReported);
     on<IncidentWithdrawn>(_onWithdrawn);
@@ -33,7 +42,30 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
   final IncidentId Function() _newId;
   final DateTime Function() _now;
 
+  /// When set, the list comes from the local database through this feed and
+  /// the server only refreshes it. Without it the list is read straight from
+  /// the repository (the fake setup).
+  final IncidentFeed? _feed;
+  var _watching = false;
+
   Future<void> _onRequested(IncidentsRequested event, Emitter<IncidentsState> emit) async {
+    final feed = _feed;
+    if (feed != null) {
+      // The first request starts listening to the database; every later one
+      // only asks the server again, and the result arrives through the stream.
+      if (_watching) {
+        await feed.refresh();
+        return;
+      }
+      _watching = true;
+      unawaited(feed.refresh());
+      await emit.forEach<IncidentFeedSnapshot>(
+        feed.watch(),
+        onData: _fromSnapshot,
+        onError: (error, stackTrace) => const IncidentsFailure(),
+      );
+      return;
+    }
     if (state is! IncidentsLoading) emit(const IncidentsLoading());
     try {
       final incidents = await _repository.incidentsFor(_user);
@@ -41,6 +73,22 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
     } on RepositoryException {
       emit(const IncidentsFailure());
     }
+  }
+
+  /// What the screen shows for what the database holds. Nothing stored and
+  /// nothing fetched yet is loading, or a failure when the first try failed.
+  IncidentsState _fromSnapshot(IncidentFeedSnapshot snapshot) {
+    final sync = snapshot.sync;
+    if (!sync.hasSynced) {
+      return !sync.refreshing && sync.failure != null ? const IncidentsFailure() : const IncidentsLoading();
+    }
+    final current = state;
+    return IncidentsLoaded(
+      incidents: snapshot.incidents,
+      submission: current is IncidentsLoaded ? current.submission : SubmissionStatus.idle,
+      submissionError: current is IncidentsLoaded ? current.submissionError : null,
+      sync: sync,
+    );
   }
 
   Future<void> _onReported(IncidentReported event, Emitter<IncidentsState> emit) async {
@@ -67,7 +115,11 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
     try {
       final saved = await _repository.save(incident);
       emit(
-        IncidentsLoaded(incidents: _newestFirst([saved, ...current.incidents]), submission: SubmissionStatus.succeeded),
+        IncidentsLoaded(
+          incidents: _newestFirst([saved, ...current.incidents]),
+          submission: SubmissionStatus.succeeded,
+          sync: current.sync,
+        ),
       );
     } on RepositoryException catch (failure) {
       _failed(current, failure, emit);
@@ -104,6 +156,7 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
         IncidentsLoaded(
           incidents: _newestFirst([for (final stored in current.incidents) stored.id == saved.id ? saved : stored]),
           submission: SubmissionStatus.succeeded,
+          sync: current.sync,
         ),
       );
     } on RepositoryException catch (failure) {
@@ -137,6 +190,7 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
               if (stored.id != incident.id) stored,
           ],
           submission: SubmissionStatus.succeeded,
+          sync: current.sync,
         ),
       );
     } on RepositoryException catch (failure) {

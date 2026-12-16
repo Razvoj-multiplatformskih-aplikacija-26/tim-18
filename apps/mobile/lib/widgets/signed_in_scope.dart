@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blocs/auth.dart';
 import 'package:blocs/blocs.dart';
 import 'package:flutter/material.dart';
@@ -32,39 +34,66 @@ class _SessionScope extends StatefulWidget {
 }
 
 class _SessionScopeState extends State<_SessionScope> {
-  late final AppDependencies _dependencies;
-  late final IncidentsBloc _bloc;
+  AppDependencies? _dependencies;
+  IncidentsBloc? _bloc;
 
   @override
   void initState() {
     super.initState();
+    unawaited(_prepare());
+  }
+
+  /// The screens read the database, so it has to belong to this user before
+  /// anything is shown: data of somebody else is wiped here.
+  Future<void> _prepare() async {
     final connection = context.read<ServerConnection>();
+    final authBloc = context.read<AuthBloc>();
+    final user = widget.session.user;
     // From here on every call carries this login.
     connection.api.token = widget.session.token;
-    _dependencies = AppDependencies(
-      repository: connection.repository,
-      user: widget.session.user,
-      onSignOut: () => context.read<AuthBloc>().add(const SignOutRequested()),
+    try {
+      await connection.localStore.bindTo(user.id);
+    } on Exception {
+      // A database that cannot be opened must not lock the user out; the
+      // screens then say that the data could not be loaded.
+    }
+    if (!mounted) return;
+
+    // Writes go to the server and what it confirms goes to the database.
+    final repository = OfflineIncidentRepository(remote: connection.repository, store: connection.localStore);
+    final dependencies = AppDependencies(
+      repository: repository,
+      user: user,
+      onSignOut: () => authBloc.add(const SignOutRequested()),
     );
-    _bloc = IncidentsBloc(
-      repository: _dependencies.repository,
-      user: _dependencies.user,
-      newId: _dependencies.newId,
-      now: _dependencies.now,
-    )..add(const IncidentsRequested());
+    setState(() {
+      _dependencies = dependencies;
+      _bloc = IncidentsBloc(
+        repository: repository,
+        feed: OfflineIncidentFeed(remote: connection.repository, store: connection.localStore, viewer: user),
+        user: user,
+        newId: dependencies.newId,
+        now: dependencies.now,
+      )..add(const IncidentsRequested());
+    });
   }
 
   @override
   void dispose() {
-    _bloc.close();
+    unawaited(_bloc?.close());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final dependencies = _dependencies;
+    final bloc = _bloc;
+    if (dependencies == null || bloc == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     return RepositoryProvider<AppDependencies>.value(
-      value: _dependencies,
-      child: BlocProvider<IncidentsBloc>.value(value: _bloc, child: widget.child),
+      value: dependencies,
+      child: BlocProvider<IncidentsBloc>.value(value: bloc, child: widget.child),
     );
   }
 }

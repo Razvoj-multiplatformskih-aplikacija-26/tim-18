@@ -1,4 +1,10 @@
+export 'src/incident_feed.dart';
 export 'src/incident_repository.dart';
 export 'src/incidents_bloc.dart';
 export 'src/incidents_event.dart';
 export 'src/incidents_state.dart';
+export 'src/local_incident_store.dart';
+export 'src/memory_incident_store.dart';
+export 'src/offline_incident_feed.dart';
+export 'src/offline_incident_repository.dart';
+export 'src/sync_status.dart';
