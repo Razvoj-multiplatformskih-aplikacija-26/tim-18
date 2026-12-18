@@ -68,11 +68,19 @@ void main() {
   final random = Random();
   String unique(String prefix) => '$prefix-${DateTime.now().microsecondsSinceEpoch}-${random.nextInt(1 << 32)}';
 
-  Future<ApiResponse> call(String method, String path, String token, {Object? body, String? key}) {
+  Future<ApiResponse> call(
+    String method,
+    String path,
+    String token, {
+    Object? body,
+    String? key,
+    Map<String, String> query = const {},
+  }) {
     return api.handle(
       ApiRequest(
         method: method,
         path: path,
+        query: query,
         headers: {
           'authorization': 'Bearer $token',
           'content-type': 'application/json',
@@ -228,7 +236,7 @@ void main() {
       expect(a.status, 201);
       expect(b.status, 201, reason: 'not a conflict: nobody overwrites anybody');
 
-      final listed = await call('GET', '${ApiPaths.incidents}?limit=200', director);
+      final listed = await call('GET', ApiPaths.incidents, director, query: {QueryParams.limit: '200'});
       final page = IncidentPageDto.fromJson(decoded(listed));
       final incidents = [for (final item in page.items) incidentFromDto(item)];
       final mine = incidents.firstWhere((incident) => incident.id.value == first);
