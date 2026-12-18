@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../app_dependencies.dart';
+import '../data/plugin_marshal_locator.dart';
 import '../data/server_connection.dart';
 
 /// Everything that exists only while somebody is signed in: the incident BLoC
@@ -91,6 +92,7 @@ class _SessionScopeState extends State<_SessionScope> with WidgetsBindingObserve
       repository: repository,
       user: user,
       onSignOut: () => authBloc.add(const SignOutRequested()),
+      locator: PluginMarshalLocator(),
     );
     setState(() {
       _dependencies = dependencies;

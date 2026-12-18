@@ -54,6 +54,7 @@ class IncidentPanel extends StatelessWidget {
         _Field(label: 'Vozač', value: riderLabel(incident.riderId)),
         _Field(label: 'Prijavljeno u', value: formatTime(incident.reportedAt)),
         _Field(label: 'Opis', value: incident.description.text),
+        if (incident.position case final position?) _Field(label: 'Pozicija marshala', value: positionLabel(position)),
         if (note != null) _Field(label: 'Stanje', value: note),
         _Field(
           label: 'Kazneni poeni vozača',

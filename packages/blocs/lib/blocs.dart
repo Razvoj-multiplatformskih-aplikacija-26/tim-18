@@ -4,6 +4,8 @@ export 'src/incidents_bloc.dart';
 export 'src/incidents_event.dart';
 export 'src/incidents_state.dart';
 export 'src/local_incident_store.dart';
+export 'src/location/location_bloc.dart';
+export 'src/location/marshal_locator.dart';
 export 'src/memory_incident_store.dart';
 export 'src/offline_incident_feed.dart';
 export 'src/offline_incident_repository.dart';

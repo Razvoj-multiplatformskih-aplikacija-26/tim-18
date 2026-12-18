@@ -1,0 +1,40 @@
+name: marshal_location
+description: Where the marshal stands, from the phone's location service (Swift, CoreLocation). Other platforms say the capability is not there.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.0
+  flutter: '>=3.38.0'
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter
+  pigeon: 30.0.4
+
+flutter:
+  plugin:
+    platforms:
+      # Native: iOS, in Swift (ios/marshal_location/Sources/marshal_location).
+      ios:
+        pluginClass: MarshalLocationPlugin
+      # No native code: the app runs and says that location is not available.
+      android:
+        dartPluginClass: UnsupportedLocationSource
+      macos:
+        dartPluginClass: UnsupportedLocationSource
+      windows:
+        dartPluginClass: UnsupportedLocationSource
+      linux:
+        dartPluginClass: UnsupportedLocationSource
+      web:
+        pluginClass: UnsupportedLocationSourceWeb
+        fileName: src/unsupported_location_source_web.dart

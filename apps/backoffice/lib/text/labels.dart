@@ -77,3 +77,9 @@ extension DecisionLabel on Decision {
     Decision.dismiss => 'Odbaci',
   };
 }
+
+/// "43.99752, 11.37190 (±6 m)": where the marshal stood when reporting, as the
+/// phone measured it.
+String positionLabel(MarshalPosition position) =>
+    '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)} '
+    '(±${position.accuracyMeters.round()} m)';

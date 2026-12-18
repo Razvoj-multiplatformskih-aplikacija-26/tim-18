@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import '../router.dart';
 import '../text/error_messages.dart';
 import '../text/labels.dart';
 import '../widgets/confirm_report_dialog.dart';
+import '../widgets/position_field.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -25,11 +28,21 @@ class _ReportScreenState extends State<ReportScreen> {
   final _descriptionController = TextEditingController();
   Rider? _rider;
   IncidentKind? _kind;
+  late final LocationBloc _location;
+
+  @override
+  void initState() {
+    super.initState();
+    // The position is asked for as the form opens, so it is the position of
+    // the marshal at the incident. It works without a network (GPS).
+    _location = LocationBloc(context.read<AppDependencies>().locator)..add(const LocationRequested());
+  }
 
   @override
   void dispose() {
     _turnController.dispose();
     _descriptionController.dispose();
+    unawaited(_location.close());
     super.dispose();
   }
 
@@ -72,7 +85,19 @@ class _ReportScreenState extends State<ReportScreen> {
     );
     if (confirmed != true) return;
 
-    bloc.add(IncidentReported(riderId: rider.id, kind: kind, description: _descriptionController.text, turn: turn));
+    final location = _location.state;
+    final position = location is LocationKnown && location.result is LocationFound
+        ? (location.result as LocationFound).position
+        : null;
+    bloc.add(
+      IncidentReported(
+        riderId: rider.id,
+        kind: kind,
+        description: _descriptionController.text,
+        turn: turn,
+        position: position,
+      ),
+    );
   }
 
   void _onSubmission(BuildContext context, IncidentsState state) {
@@ -159,6 +184,8 @@ class _ReportScreenState extends State<ReportScreen> {
                 textCapitalization: TextCapitalization.sentences,
                 validator: _validateDescription,
               ),
+              const SizedBox(height: 16),
+              BlocProvider<LocationBloc>.value(value: _location, child: const PositionField()),
               const SizedBox(height: 24),
               FilledButton(
                 key: const Key('submit-button'),

@@ -13,6 +13,7 @@ class AppDependencies {
     this.onSignOut,
     IncidentId Function()? newId,
     this.now,
+    this.locator = const NoMarshalLocator(),
   }) : newId = newId ?? _timestampId;
 
   final IncidentRepository repository;
@@ -21,6 +22,10 @@ class AppDependencies {
 
   /// The clock the BLoC stamps reports with. Null means the real clock.
   final DateTime Function()? now;
+
+  /// Where the marshal stands (the location plugin, through its adapter).
+  /// Without it the report form says location is not available.
+  final MarshalLocator locator;
 
   /// Set only while a fake repository is plugged in; it drives the demo menu.
   final void Function()? onFailNextRequest;
