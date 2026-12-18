@@ -1,6 +1,8 @@
 import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
 
+import 'data/demo_network.dart';
+
 /// Everything the app needs from the outside: where data comes from, who is
 /// signed in, and how ids and time are produced. Screens never see the
 /// concrete repository.
@@ -14,6 +16,7 @@ class AppDependencies {
     IncidentId Function()? newId,
     this.now,
     this.locator = const NoMarshalLocator(),
+    this.demoNetwork,
   }) : newId = newId ?? _timestampId;
 
   final IncidentRepository repository;
@@ -26,6 +29,9 @@ class AppDependencies {
   /// Where the marshal stands (the location plugin, through its adapter).
   /// Without it the report form says location is not available.
   final MarshalLocator locator;
+
+  /// The demo switch for "no network" (debug builds over the server only).
+  final DemoNetwork? demoNetwork;
 
   /// Set only while a fake repository is plugged in; it drives the demo menu.
   final void Function()? onFailNextRequest;

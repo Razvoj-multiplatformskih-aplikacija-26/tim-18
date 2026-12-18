@@ -4,10 +4,12 @@ import 'package:blocs/blocs.dart';
 import 'package:contract/contract.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../auth/secure_session_store.dart';
 import 'app_database.dart';
 import 'drift_incident_store.dart';
+import 'demo_network.dart';
 import 'drift_operation_queue.dart';
 
 /// Where the server is, per platform. The Android emulator reaches the
@@ -34,6 +36,7 @@ final class ServerConnection {
     IncidentRepository? repository,
     OperationSender? sender,
     AuthGateway? gateway,
+    this.demoNetwork,
   }) : queue = queue ?? MemoryOperationQueue(),
        repository = repository ?? ApiIncidentRepository(api),
        sender = sender ?? ApiOperationSender(api),
@@ -42,8 +45,10 @@ final class ServerConnection {
   factory ServerConnection.real() {
     // One database file for the incidents and the queue.
     final database = AppDatabase(driftDatabase(name: 'race_direction'));
+    final network = kDebugMode ? DemoNetwork(http.Client()) : null;
     return ServerConnection(
-      api: ApiClient(baseUrl: serverUrl(), clientApp: ClientApps.mobile),
+      api: ApiClient(baseUrl: serverUrl(), clientApp: ClientApps.mobile, httpClient: network),
+      demoNetwork: network,
       store: SecureSessionStore(key: 'race_direction.mobile.session'),
       localStore: DriftIncidentStore(database),
       queue: DriftOperationQueue(database),
@@ -68,4 +73,7 @@ final class ServerConnection {
   /// The server as the queue reaches it (with the Idempotency-Key).
   final OperationSender sender;
   final AuthGateway gateway;
+
+  /// The demo switch that cuts this app off the network (debug builds only).
+  final DemoNetwork? demoNetwork;
 }

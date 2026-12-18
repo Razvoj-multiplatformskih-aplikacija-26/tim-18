@@ -93,6 +93,7 @@ class _SessionScopeState extends State<_SessionScope> with WidgetsBindingObserve
       user: user,
       onSignOut: () => authBloc.add(const SignOutRequested()),
       locator: PluginMarshalLocator(),
+      demoNetwork: connection.demoNetwork,
     );
     setState(() {
       _dependencies = dependencies;

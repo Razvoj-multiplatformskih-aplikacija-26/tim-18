@@ -35,8 +35,44 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Test the location plugin
+        run: cd plugins/marshal_location && flutter test
+
       - name: Test the mobile app
         run: cd apps/mobile && flutter test
 
       - name: Test the backoffice
         run: cd apps/backoffice && flutter test
+
+  server:
+    name: Server with the database
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: race_direction
+          POSTGRES_USER: race
+          POSTGRES_PASSWORD: race_dev_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U race -d race_direction"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.7
+
+      - name: Load the schema and the seed, as Docker Compose does
+        env:
+          PGPASSWORD: race_dev_password
+        run: for script in db/init/*.sql; do psql -v ON_ERROR_STOP=1 -h localhost -U race -d race_direction -f "$script"; done
+
+      - name: Resolve only the server (the workspace of the Dockerfile)
+        run: cp docker/server-workspace.yaml pubspec.yaml && dart pub get
+
+      - name: Test the server
+        run: cd apps/server && dart test
