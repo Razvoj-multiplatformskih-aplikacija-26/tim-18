@@ -115,7 +115,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
     if (state is! IncidentsLoaded) return;
     final messenger = ScaffoldMessenger.of(context);
     switch (state.submission) {
-      case SubmissionStatus.idle || SubmissionStatus.inProgress:
+      case SubmissionStatus.idle || SubmissionStatus.inProgress || SubmissionStatus.queued:
         break;
       case SubmissionStatus.succeeded:
         messenger.showSnackBar(const SnackBar(content: Text('Odluka je sačuvana.')));

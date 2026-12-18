@@ -8,6 +8,8 @@ import '../app_dependencies.dart';
 import '../router.dart';
 import '../text/error_messages.dart';
 import '../text/labels.dart';
+import '../widgets/incident_tile.dart';
+import '../widgets/outbox_panel.dart';
 import '../widgets/status_chip.dart';
 import '../widgets/sync_status_bar.dart';
 
@@ -25,6 +27,12 @@ class IncidentDetailScreen extends StatelessWidget {
       case SubmissionStatus.succeeded:
         messenger.showSnackBar(const SnackBar(content: Text('Prijava je povučena.')));
         context.goNamed(Routes.incidents);
+      case SubmissionStatus.queued:
+        // Saved on the phone; the server decides when it arrives (the
+        // direction may have acted on the report first).
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Povlačenje je sačuvano i šalje se čim server bude dostupan.')),
+        );
       case SubmissionStatus.rejected:
         messenger.showSnackBar(
           SnackBar(content: Text(state.submissionError?.message ?? 'Server nije prihvatio ovu radnju.')),
@@ -55,8 +63,10 @@ class IncidentDetailScreen extends StatelessWidget {
               IncidentsLoading() => const Center(child: CircularProgressIndicator()),
               IncidentsFailure() => const Center(child: Text('Incidenti nisu učitani.')),
               final IncidentsLoaded loaded => _Body(
+                incidentId: IncidentId(incidentId),
                 incident: _find(loaded.incidents),
                 busy: loaded.submission == SubmissionStatus.inProgress,
+                outbox: loaded.outbox,
               ),
             };
             final sync = state is IncidentsLoaded ? state.sync : null;
@@ -82,10 +92,12 @@ class IncidentDetailScreen extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.incident, required this.busy});
+  const _Body({required this.incidentId, required this.incident, required this.busy, required this.outbox});
 
+  final IncidentId incidentId;
   final Incident? incident;
   final bool busy;
+  final OutboxStatus outbox;
 
   /// Takes back a report of the signed-in marshal. It asks first, because the
   /// report is gone afterwards.
@@ -116,19 +128,53 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final incident = this.incident;
-    if (incident == null) return const Center(child: Text('Incident nije pronađen.'));
+    // A refused report is no longer on the list; its refusal still is.
+    final refusal = outbox.rejectionFor(incidentId);
+    if (incident == null) {
+      if (refusal != null) return ListView(children: [RejectedOperationCard(operation: refusal)]);
+      return const Center(child: Text('Incident nije pronađen.'));
+    }
 
     final textTheme = Theme.of(context).textTheme;
     final note = statusNote(incident.status);
     final user = context.read<AppDependencies>().user;
-    final canWithdraw = isWithdrawable(incident) && AccessPolicy.canWithdraw(user, incident);
+    final withdrawalWaits = outbox.waitingWithdrawals.contains(incident.id);
+    final waiting = withdrawalWaits
+        ? WaitingMark.withdrawal
+        : outbox.waitingReports.contains(incident.id)
+        ? WaitingMark.report
+        : null;
+    final canWithdraw = !withdrawalWaits && isWithdrawable(incident) && AccessPolicy.canWithdraw(user, incident);
+    final position = incident.position;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (refusal != null) ...[
+          RejectedOperationCard(operation: refusal, incident: incident),
+          const SizedBox(height: 12),
+        ],
         Align(
           alignment: Alignment.centerLeft,
           child: StatusChip(status: incident.status),
         ),
+        if (waiting != null)
+          Padding(
+            key: const Key('detail-waiting'),
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.schedule_send, size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    waiting == WaitingMark.report
+                        ? 'Čeka slanje: sačuvano na telefonu, šalje se čim server bude dostupan.'
+                        : 'Povlačenje čeka slanje. Ako direkcija pre toga postupi po prijavi, prijava ostaje.',
+                  ),
+                ),
+              ],
+            ),
+          ),
         const SizedBox(height: 12),
         Text(incident.kind.label, style: textTheme.headlineSmall),
         const SizedBox(height: 4),
@@ -137,6 +183,7 @@ class _Body extends StatelessWidget {
         _Field(label: 'Vozač', value: riderLabel(incident.riderId)),
         _Field(label: 'Prijavljeno u', value: formatTime(incident.reportedAt)),
         _Field(label: 'Opis', value: incident.description.text),
+        if (position != null) _Field(label: 'Pozicija marshala', value: positionLabel(position)),
         if (note != null) _Field(label: 'Stanje', value: note),
         if (canWithdraw)
           OutlinedButton.icon(

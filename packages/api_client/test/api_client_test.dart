@@ -232,4 +232,73 @@ void main() {
       expect(decodeSession('{"token": 1}'), isNull);
     });
   });
+
+  group('ApiOperationSender', () {
+    PendingOperation queued(OperationKind kind) => PendingOperation(
+      key: '6f1c0d1e-1111-4222-8333-444455556666',
+      owner: marshal.id,
+      kind: kind,
+      incidentId: const IncidentId('i-1'),
+      incident: kind == OperationKind.report ? incident('i-1') : null,
+      createdAt: t0,
+    );
+
+    test('every try of one operation carries the same Idempotency-Key', () async {
+      final keys = <String?>[];
+      final api = clientFor((request) async {
+        keys.add(request.headers[ApiHeaders.idempotencyKey]);
+        return json(201, incidentToDto(incident('i-1')).toJson());
+      });
+      final sender = ApiOperationSender(api);
+      final operation = queued(OperationKind.report);
+      await sender.send(operation);
+      await sender.send(operation);
+      expect(keys, [operation.key, operation.key]);
+    });
+
+    test('a withdrawal goes out as DELETE with its key', () async {
+      late http.Request seen;
+      final api = clientFor((request) async {
+        seen = request;
+        return http.Response('', 204);
+      });
+      expect(await ApiOperationSender(api).send(queued(OperationKind.withdraw)), isNull);
+      expect(seen.method, 'DELETE');
+      expect(seen.headers[ApiHeaders.idempotencyKey], isNotNull);
+    });
+
+    test('"the first try is still running" is not a refusal: the queue tries again', () async {
+      final api = clientFor(
+        (request) async => json(409, const ApiErrorDto(code: ErrorCodes.idempotencyKeyInUse).toJson()),
+      );
+      await expectLater(
+        ApiOperationSender(api).send(queued(OperationKind.report)),
+        throwsA(isA<RepositoryException>().having((e) => e.failure, 'failure', RepositoryFailure.unavailable)),
+      );
+    });
+
+    test('a late withdrawal is refused with what the direction did and when', () async {
+      final api = clientFor(
+        (request) async => json(
+          409,
+          const ApiErrorDto(
+            code: ErrorCodes.notWithdrawable,
+            data: {'stage': 'confirmed', 'at': '2026-12-20T13:35:00.000Z'},
+          ).toJson(),
+        ),
+      );
+      await expectLater(
+        ApiOperationSender(api).send(queued(OperationKind.withdraw)),
+        throwsA(
+          isA<RepositoryException>()
+              .having((e) => e.failure, 'failure', RepositoryFailure.rejected)
+              .having(
+                (e) => e.rule,
+                'rule',
+                NotWithdrawable(stage: IncidentStage.confirmed, at: DateTime.utc(2026, 12, 20, 13, 35)),
+              ),
+        ),
+      );
+    });
+  });
 }

@@ -58,3 +58,8 @@ String? statusNote(IncidentStatus status) => switch (status) {
     '${penalty.kind.label}, ${pointsLabel(penalty.points)} (${formatTime(at)})',
   Dismissed(:final reason) => 'Razlog: $reason',
 };
+
+/// "43.99752, 11.37190 (±6 m)".
+String positionLabel(MarshalPosition position) =>
+    '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)} '
+    '(±${position.accuracyMeters.round()} m)';

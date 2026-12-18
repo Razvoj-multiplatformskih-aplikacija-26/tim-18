@@ -31,5 +31,8 @@ class AppDependencies {
   /// Set when the app has a login (the real setup); the sign-out button uses it.
   final void Function()? onSignOut;
 
-  static IncidentId _timestampId() => IncidentId('i-${DateTime.now().microsecondsSinceEpoch}');
+  /// The id of a new report is made on the phone, so a report made without a
+  /// signal already has its final id; sent twice, it is still one report.
+  /// The random part keeps two phones from ever making the same id.
+  static IncidentId _timestampId() => IncidentId('i-${newOperationKey()}');
 }

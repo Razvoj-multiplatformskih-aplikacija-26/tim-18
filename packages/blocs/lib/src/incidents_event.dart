@@ -15,15 +15,24 @@ final class IncidentsRequested extends IncidentsEvent {
 
 /// A marshal submitted the report form. Raw input: the domain validates it.
 final class IncidentReported extends IncidentsEvent {
-  const IncidentReported({required this.riderId, required this.kind, required this.description, required this.turn});
+  const IncidentReported({
+    required this.riderId,
+    required this.kind,
+    required this.description,
+    required this.turn,
+    this.position,
+  });
 
   final RiderId riderId;
   final IncidentKind kind;
   final String description;
   final int turn;
 
+  /// Where the marshal is, when the phone could tell (the location plugin).
+  final MarshalPosition? position;
+
   @override
-  List<Object?> get props => [riderId, kind, description, turn];
+  List<Object?> get props => [riderId, kind, description, turn, position];
 }
 
 /// The direction confirms a reported incident.
@@ -77,4 +86,22 @@ final class IncidentWithdrawn extends IncidentsEvent {
 
   @override
   List<Object?> get props => [incidentId];
+}
+
+/// The user asks the queue to send now instead of waiting for its timer.
+final class OutboxSendRequested extends IncidentsEvent {
+  const OutboxSendRequested();
+
+  @override
+  List<Object?> get props => const [];
+}
+
+/// The user has read why the server refused an operation.
+final class RejectionAcknowledged extends IncidentsEvent {
+  const RejectionAcknowledged(this.operationKey);
+
+  final String operationKey;
+
+  @override
+  List<Object?> get props => [operationKey];
 }

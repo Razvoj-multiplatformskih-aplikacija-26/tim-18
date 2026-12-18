@@ -61,11 +61,14 @@ final class ApiClient {
     Map<String, String> query = const {},
     Object? body,
     bool authenticated = true,
+    String? idempotencyKey,
   }) async {
     final request = http.Request(method, baseUrl.replace(path: path, queryParameters: query.isEmpty ? null : query));
     request.headers[ApiHeaders.clientApp] = clientApp;
     final current = token;
     if (authenticated && current != null) request.headers[ApiHeaders.authorization] = 'Bearer $current';
+    // The same key on every try of one operation: the server applies it once.
+    if (idempotencyKey != null) request.headers[ApiHeaders.idempotencyKey] = idempotencyKey;
     if (body != null) {
       request.headers['content-type'] = 'application/json';
       request.body = jsonEncode(body);

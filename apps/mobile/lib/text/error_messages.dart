@@ -23,7 +23,8 @@ extension DomainErrorMessage on DomainError {
   };
 }
 
-/// The direction acted first. Said with what it did and when (local time), so
+/// The direction acted first. Said with what it did and when (the same clock as
+/// "Potvrđen u" on the incident: `formatTime`, UTC), so
 /// a marshal whose withdrawal arrived late knows why it does not count.
 String _notWithdrawable(IncidentStage? stage, DateTime? at) {
   final done = switch (stage) {
@@ -34,7 +35,7 @@ String _notWithdrawable(IncidentStage? stage, DateTime? at) {
     IncidentStage.reported || null => null,
   };
   if (done == null) return 'Prijava je već u obradi i ne može da se povuče.';
-  final when = at == null ? '' : ' u ${_clock(at.toLocal())}';
+  final when = at == null ? '' : ' u ${_clock(at.toUtc())}';
   return 'Direkcija je$when $done, pre nego što je povlačenje stiglo. Prijava ostaje.';
 }
 

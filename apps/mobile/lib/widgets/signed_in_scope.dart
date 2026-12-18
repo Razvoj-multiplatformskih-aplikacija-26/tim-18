@@ -33,14 +33,23 @@ class _SessionScope extends StatefulWidget {
   State<_SessionScope> createState() => _SessionScopeState();
 }
 
-class _SessionScopeState extends State<_SessionScope> {
+class _SessionScopeState extends State<_SessionScope> with WidgetsBindingObserver {
   AppDependencies? _dependencies;
   IncidentsBloc? _bloc;
+  Outbox? _outbox;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_prepare());
+  }
+
+  /// Back in the app (from the lock screen, another app, a place without
+  /// signal): read the server again, which also sends what waits in the queue.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _bloc?.add(const IncidentsRequested());
   }
 
   /// The screens read the database, so it has to belong to this user before
@@ -59,8 +68,25 @@ class _SessionScopeState extends State<_SessionScope> {
     }
     if (!mounted) return;
 
-    // Writes go to the server and what it confirms goes to the database.
+    // Reports and withdrawals go to the queue on the device first, and from
+    // there to the server, so they work without a signal. Only this user's
+    // operations are sent, with this user's login.
+    final outbox = Outbox(
+      queue: connection.queue,
+      sender: connection.sender,
+      store: connection.localStore,
+      owner: user,
+    );
     final repository = OfflineIncidentRepository(remote: connection.repository, store: connection.localStore);
+    final feed = OfflineIncidentFeed(
+      remote: connection.repository,
+      store: connection.localStore,
+      viewer: user,
+      outbox: outbox,
+    );
+    // After the server accepted or refused something, read it again: someone
+    // else may have changed the same report in the meantime.
+    outbox.onSettled = () => unawaited(feed.refresh());
     final dependencies = AppDependencies(
       repository: repository,
       user: user,
@@ -68,18 +94,25 @@ class _SessionScopeState extends State<_SessionScope> {
     );
     setState(() {
       _dependencies = dependencies;
+      _outbox = outbox;
       _bloc = IncidentsBloc(
         repository: repository,
-        feed: OfflineIncidentFeed(remote: connection.repository, store: connection.localStore, viewer: user),
+        feed: feed,
+        outbox: outbox,
         user: user,
         newId: dependencies.newId,
         now: dependencies.now,
       )..add(const IncidentsRequested());
     });
+    // What was left in the queue by an earlier session goes out now.
+    outbox.start();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    // The queue stays in the database; only the timer of this session stops.
+    unawaited(_outbox?.close());
     unawaited(_bloc?.close());
     super.dispose();
   }

@@ -7,6 +7,7 @@ import 'incident_feed.dart';
 import 'incident_repository.dart';
 import 'incidents_event.dart';
 import 'incidents_state.dart';
+import 'outbox/outbox.dart';
 import 'sync_status.dart';
 
 class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
@@ -15,10 +16,17 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
     required this._user,
     required this._newId,
     this._feed,
+    this._outbox,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now,
        super(const IncidentsLoading()) {
     on<IncidentsRequested>(_onRequested);
+    on<OutboxSendRequested>((event, emit) async {
+      await _outbox?.sendNow();
+    });
+    on<RejectionAcknowledged>((event, emit) async {
+      await _outbox?.acknowledge(event.operationKey);
+    });
     on<IncidentReported>(_onReported);
     on<IncidentWithdrawn>(_onWithdrawn);
     on<IncidentConfirmed>(
@@ -47,6 +55,12 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
   /// the repository (the fake setup).
   final IncidentFeed? _feed;
   var _watching = false;
+
+  /// When set, a marshal's reports and withdrawals go to the queue on the
+  /// device and from there to the server, so they work without a signal.
+  /// Without it they go straight to the repository (the fake setup, and the
+  /// backoffice, which works only online).
+  final Outbox? _outbox;
 
   Future<void> _onRequested(IncidentsRequested event, Emitter<IncidentsState> emit) async {
     final feed = _feed;
@@ -88,6 +102,7 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
       submission: current is IncidentsLoaded ? current.submission : SubmissionStatus.idle,
       submissionError: current is IncidentsLoaded ? current.submissionError : null,
       sync: sync,
+      outbox: snapshot.outbox,
     );
   }
 
@@ -103,11 +118,25 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
       description: event.description,
       turn: event.turn,
       now: _now(),
+      position: event.position,
     );
 
     final incident = result.valueOrNull;
     if (incident == null) {
       emit(current.withSubmission(SubmissionStatus.rejected, error: result.errorOrNull));
+      return;
+    }
+
+    final outbox = _outbox;
+    if (outbox != null) {
+      // Written to the device first; the list shows it from the queue at once.
+      emit(current.withSubmission(SubmissionStatus.inProgress));
+      try {
+        await outbox.report(incident);
+        _emitAfterQueued(emit);
+      } on Exception {
+        emit(current.withSubmission(SubmissionStatus.failed));
+      }
       return;
     }
 
@@ -119,6 +148,7 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
           incidents: _newestFirst([saved, ...current.incidents]),
           submission: SubmissionStatus.succeeded,
           sync: current.sync,
+          outbox: current.outbox,
         ),
       );
     } on RepositoryException catch (failure) {
@@ -157,6 +187,7 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
           incidents: _newestFirst([for (final stored in current.incidents) stored.id == saved.id ? saved : stored]),
           submission: SubmissionStatus.succeeded,
           sync: current.sync,
+          outbox: current.outbox,
         ),
       );
     } on RepositoryException catch (failure) {
@@ -180,6 +211,25 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
       return;
     }
 
+    final outbox = _outbox;
+    if (outbox != null) {
+      // Already asked for: the first withdrawal is still on its way.
+      if (current.outbox.waitingWithdrawals.contains(incident.id)) return;
+      emit(current.withSubmission(SubmissionStatus.inProgress));
+      try {
+        final outcome = await outbox.withdraw(incident.id);
+        if (outcome == WithdrawalOutcome.cancelledLocally) {
+          final latest = state;
+          emit((latest is IncidentsLoaded ? latest : current).withSubmission(SubmissionStatus.succeeded));
+        } else {
+          _emitAfterQueued(emit);
+        }
+      } on Exception {
+        emit(current.withSubmission(SubmissionStatus.failed));
+      }
+      return;
+    }
+
     emit(current.withSubmission(SubmissionStatus.inProgress));
     try {
       await _repository.withdraw(incident.id);
@@ -191,11 +241,19 @@ class IncidentsBloc extends Bloc<IncidentsEvent, IncidentsState> {
           ],
           submission: SubmissionStatus.succeeded,
           sync: current.sync,
+          outbox: current.outbox,
         ),
       );
     } on RepositoryException catch (failure) {
       _failed(current, failure, emit);
     }
+  }
+
+  /// The operation is in the queue. The feed may already have sent the new
+  /// list; the submission status goes on whatever is newest.
+  void _emitAfterQueued(Emitter<IncidentsState> emit) {
+    final latest = state;
+    if (latest is IncidentsLoaded) emit(latest.withSubmission(SubmissionStatus.queued));
   }
 
   /// A call did not go through. When the server refused it with a rule this

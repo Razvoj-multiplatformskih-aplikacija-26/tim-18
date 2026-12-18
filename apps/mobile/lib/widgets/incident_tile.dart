@@ -6,10 +6,25 @@ import '../router.dart';
 import '../text/labels.dart';
 import 'status_chip.dart';
 
+/// What of an incident still waits in the queue on the phone.
+enum WaitingMark {
+  /// The report itself has not reached the server yet.
+  report,
+
+  /// The withdrawal has not reached the server yet.
+  withdrawal;
+
+  String get label => switch (this) {
+    WaitingMark.report => 'Čeka slanje',
+    WaitingMark.withdrawal => 'Povlačenje čeka slanje',
+  };
+}
+
 class IncidentTile extends StatelessWidget {
-  const IncidentTile({super.key, required this.incident});
+  const IncidentTile({super.key, required this.incident, this.waiting});
 
   final Incident incident;
+  final WaitingMark? waiting;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +36,23 @@ class IncidentTile extends StatelessWidget {
           '${incident.kind.label} · krivina ${incident.turn.value}',
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
-        subtitle: Text('${riderLabel(incident.riderId)} · ${formatTime(incident.reportedAt)}'),
+        subtitle: waiting == null
+            ? Text('${riderLabel(incident.riderId)} · ${formatTime(incident.reportedAt)}')
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${riderLabel(incident.riderId)} · ${formatTime(incident.reportedAt)}'),
+                  Row(
+                    key: Key('waiting-${incident.id.value}'),
+                    children: [
+                      const Icon(Icons.schedule_send, size: 14),
+                      const SizedBox(width: 4),
+                      Text(waiting!.label, style: const TextStyle(fontWeight: FontWeight.w500)),
+                    ],
+                  ),
+                ],
+              ),
+        isThreeLine: waiting != null,
         trailing: StatusChip(status: incident.status),
       ),
     );

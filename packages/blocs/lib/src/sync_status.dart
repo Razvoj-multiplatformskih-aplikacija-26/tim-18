@@ -1,6 +1,8 @@
 import 'package:domain/domain.dart';
 import 'package:equatable/equatable.dart';
 
+import 'outbox/outbox_status.dart';
+
 /// Why the last refresh did not bring fresh data.
 enum SyncFailure {
   /// No answer: no network, the server is down or too slow.
@@ -51,14 +53,16 @@ final class SyncStatus extends Equatable {
   List<Object?> get props => [lastRefreshedAt, refreshing, failure];
 }
 
-/// What a screen needs in one piece: the stored incidents (newest first) and
-/// how fresh they are.
+/// What a screen needs in one piece: the stored incidents (newest first), how
+/// fresh they are, and what waits in the queue on the device.
 final class IncidentFeedSnapshot extends Equatable {
-  const IncidentFeedSnapshot({required this.incidents, required this.sync});
+  const IncidentFeedSnapshot({required this.incidents, required this.sync, this.outbox = const OutboxStatus()});
 
+  /// What the server last sent, plus the reports that wait to be sent.
   final List<Incident> incidents;
   final SyncStatus sync;
+  final OutboxStatus outbox;
 
   @override
-  List<Object?> get props => [incidents, sync];
+  List<Object?> get props => [incidents, sync, outbox];
 }

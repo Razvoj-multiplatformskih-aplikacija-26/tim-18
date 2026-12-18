@@ -4,6 +4,7 @@ import 'package:domain/domain.dart';
 import 'package:mapping/mapping.dart';
 
 import 'api_client.dart';
+import 'server_call.dart';
 
 /// The server behind the port the BLoCs already use. The screens and BLoCs do
 /// not know whether data comes from here or from a fake.
@@ -59,29 +60,5 @@ final class ApiIncidentRepository implements IncidentRepository {
     await _api.send('DELETE', ApiPaths.incident(id.value));
   });
 
-  Future<T> _guard<T>(Future<T> Function() call) async {
-    try {
-      return await call();
-    } on ServerUnavailable {
-      throw const RepositoryException('Server nije dostupan.', failure: RepositoryFailure.unavailable);
-    } on ApiFailure catch (failure) {
-      if (failure.status >= 500) {
-        throw const RepositoryException('Server ne radi.', failure: RepositoryFailure.unavailable);
-      }
-      if (failure.status == 401) {
-        throw const RepositoryException('Prijava više ne važi.', failure: RepositoryFailure.sessionExpired);
-      }
-      throw RepositoryException(
-        'Server je odbio zahtev (${failure.error.code}).',
-        failure: RepositoryFailure.rejected,
-        rule: domainErrorFromDto(failure.error),
-      );
-    } on FormatException {
-      throw const RepositoryException('Neočekivan odgovor servera.');
-    } on MappingException {
-      throw const RepositoryException('Neočekivan odgovor servera.');
-    } on TypeError {
-      throw const RepositoryException('Neočekivan odgovor servera.');
-    }
-  }
+  Future<T> _guard<T>(Future<T> Function() call) => guardServerCall(call);
 }

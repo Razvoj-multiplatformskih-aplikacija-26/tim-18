@@ -84,6 +84,13 @@ class _ReportScreenState extends State<ReportScreen> {
       case SubmissionStatus.succeeded:
         messenger.showSnackBar(const SnackBar(content: Text('Incident je prijavljen.')));
         context.goNamed(Routes.incidents);
+      case SubmissionStatus.queued:
+        // On the phone, in the queue: it is on the list at once, marked as
+        // waiting, and goes to the server by itself.
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Prijava je sačuvana na telefonu i šalje se čim server bude dostupan.')),
+        );
+        context.goNamed(Routes.incidents);
       case SubmissionStatus.rejected:
         messenger.showSnackBar(SnackBar(content: Text(state.submissionError?.message ?? 'Prijava nije prihvaćena.')));
       case SubmissionStatus.failed:

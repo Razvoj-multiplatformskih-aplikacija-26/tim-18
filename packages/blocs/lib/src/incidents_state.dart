@@ -1,6 +1,7 @@
 import 'package:domain/domain.dart';
 import 'package:equatable/equatable.dart';
 
+import 'outbox/outbox_status.dart';
 import 'sync_status.dart';
 
 sealed class IncidentsState extends Equatable {
@@ -22,7 +23,10 @@ final class IncidentsFailure extends IncidentsState {
 }
 
 /// Where the report form currently stands.
-enum SubmissionStatus { idle, inProgress, rejected, failed, succeeded }
+///
+/// [queued]: written to the queue on the device; it goes to the server by
+/// itself (see `Outbox`). The screen says it is saved and waits to be sent.
+enum SubmissionStatus { idle, inProgress, rejected, failed, succeeded, queued }
 
 final class IncidentsLoaded extends IncidentsState {
   const IncidentsLoaded({
@@ -30,6 +34,7 @@ final class IncidentsLoaded extends IncidentsState {
     this.submission = SubmissionStatus.idle,
     this.submissionError,
     this.sync,
+    this.outbox = const OutboxStatus(),
   });
 
   /// Newest first.
@@ -44,12 +49,22 @@ final class IncidentsLoaded extends IncidentsState {
   /// source that has no such notion (the fake repository).
   final SyncStatus? sync;
 
+  /// What waits in the queue on the device and what the server refused.
+  /// Empty for a source without a queue.
+  final OutboxStatus outbox;
+
   bool get isEmpty => incidents.isEmpty;
 
   IncidentsLoaded withSubmission(SubmissionStatus status, {DomainError? error}) {
-    return IncidentsLoaded(incidents: incidents, submission: status, submissionError: error, sync: sync);
+    return IncidentsLoaded(
+      incidents: incidents,
+      submission: status,
+      submissionError: error,
+      sync: sync,
+      outbox: outbox,
+    );
   }
 
   @override
-  List<Object?> get props => [incidents, submission, submissionError, sync];
+  List<Object?> get props => [incidents, submission, submissionError, sync, outbox];
 }
